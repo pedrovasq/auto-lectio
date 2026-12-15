@@ -37,18 +37,20 @@
       {% block content %}{% endblock %}
     </main>
 
-    <footer class="site-footer">
-      <div class="site-shell footer-inner">
-        <p class="footer-brand">AutoLectio</p>
-        <p class="footer-copy">Herramienta interna para preparar presentaciones de la Misa.</p>
-        <div class="footer-links" aria-label="Enlaces del sitio">
-          <a href="{{ url_for('index') }}">Inicio</a>
-          <a href="{{ url_for('guided') }}">Modo guiado</a>
-          <a href="{{ url_for('advanced') }}">Modo avanzado</a>
-          <a href="{{ url_for('docs') }}">Documentación</a>
+    {% block footer %}
+      <footer class="site-footer">
+        <div class="site-shell footer-inner">
+          <p class="footer-brand">AutoLectio</p>
+          <p class="footer-copy">Herramienta interna para preparar presentaciones de la Misa.</p>
+          <div class="footer-links" aria-label="Enlaces del sitio">
+            <a href="{{ url_for('index') }}">Inicio</a>
+            <a href="{{ url_for('guided') }}">Modo guiado</a>
+            <a href="{{ url_for('advanced') }}">Modo avanzado</a>
+            <a href="{{ url_for('docs') }}">Documentación</a>
+          </div>
         </div>
-      </div>
-    </footer>
+      </footer>
+    {% endblock %}
     <script>
       (() => {
         const storageKey = "autolectio-theme";

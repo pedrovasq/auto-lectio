@@ -395,6 +395,34 @@ def _load_payload_file(payload_path: str) -> dict[str, Any]:
     }
 
 
+def _coerce_string_mapping(value: Any, field_name: str) -> Dict[str, str]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{field_name} must be an object")
+    out: Dict[str, str] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise ValueError(f"{field_name} keys must be strings")
+        out[key] = item if isinstance(item, str) else str(item)
+    return out
+
+
+def _coerce_chunks_mapping(value: Any, field_name: str) -> Dict[str, list[str]]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{field_name} must be an object")
+    out: Dict[str, list[str]] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise ValueError(f"{field_name} keys must be strings")
+        if not isinstance(item, list):
+            raise ValueError(f"{field_name}[{key}] must be a list")
+        out[key] = [part if isinstance(part, str) else str(part) for part in item]
+    return out
+
+
 def _build_fetch_preview(payload: Dict[str, Any]) -> Dict[str, Any]:
     placeholders = payload.get("placeholders") or {}
     chunks = payload.get("chunks") or {}
@@ -598,9 +626,67 @@ def load_payload():
                 "json_path": payload_path,
                 "meta": payload.get("meta", {}),
                 "preview": _build_fetch_preview(payload),
+                "payload": payload,
                 "payload_file": loaded["selected"],
                 "placeholders_count": len(payload.get("placeholders", {})),
                 "chunks_keys": list((payload.get("chunks") or {}).keys()),
+            }
+        )
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.post("/payloads/save-edited")
+def save_edited_payload():
+    try:
+        data = request.json or {}
+        source_path = str(data.get("json_path") or "").strip()
+        if not source_path:
+            return jsonify({"ok": False, "error": "json_path is required"}), 400
+
+        loaded = _load_payload_file(source_path)
+        payload = loaded["payload"]
+        placeholders = _coerce_string_mapping(data.get("placeholders"), "placeholders")
+        chunks = _coerce_chunks_mapping(data.get("chunks"), "chunks")
+
+        updated = dict(payload)
+        updated["placeholders"] = dict(payload.get("placeholders") or {})
+        updated["chunks"] = dict(payload.get("chunks") or {})
+        updated["placeholders"].update(placeholders)
+        updated["chunks"].update(chunks)
+
+        meta = dict(updated.get("meta") or {})
+        date_value = str(meta.get("date") or "").strip()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_value):
+            date_value = datetime.now().strftime("%Y-%m-%d")
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        meta.update(
+            {
+                "manual_edit": True,
+                "edited_at": datetime.now().isoformat(timespec="seconds"),
+                "source_payload": source_path,
+            }
+        )
+        updated["meta"] = meta
+
+        out_dir = ROOT / "out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / f"{date_value}.es-US.edited-{ts}.json"
+        suffix = 1
+        while out_path.exists():
+            out_path = out_dir / f"{date_value}.es-US.edited-{ts}-{suffix}.json"
+            suffix += 1
+
+        out_path.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        rel_path = out_path.relative_to(ROOT).as_posix()
+        return jsonify(
+            {
+                "ok": True,
+                "json_path": rel_path,
+                "meta": updated.get("meta", {}),
+                "preview": _build_fetch_preview(updated),
+                "payload": updated,
+                "payload_file": next((item for item in _list_payloads() if item["path"] == rel_path), None),
             }
         )
     except Exception as e:
